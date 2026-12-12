@@ -164,7 +164,8 @@ def test_secrets_never_reach_the_test_process(repo, monkeypatch):
     root, home = repo
     monkeypatch.setenv("MY_API_TOKEN", "supersecret")
     pol = {**policy.DEFAULT, "test_command": [sys.executable, "-c", "import os,sys; sys.exit(1 if 'MY_API_TOKEN' in os.environ else 0)"]}
-    assert optimizer.run_tests(root, {}, pol)["ok"] is True
+    res = optimizer.run_tests(root, {}, pol)
+    assert res["ok"] is True, res.get("output")
 
 
 def test_llm_tier_is_gated_by_policy_and_by_tests(repo):
