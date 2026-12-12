@@ -166,11 +166,11 @@ def run_tests(root, overrides, policy):
                 bwrap_bin,
                 "--unshare-all",
                 "--ro-bind", "/", "/",
-                "--bind", work, work,
+                "--tmpfs", "/tmp",
                 "--bind", tmp, tmp,
+                "--bind", work, work,
                 "--dev", "/dev",
                 "--proc", "/proc",
-                "--tmpfs", "/tmp",
                 "--chdir", work,
                 *cov_cmd
             ]
