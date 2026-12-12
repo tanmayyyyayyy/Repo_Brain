@@ -1,132 +1,172 @@
 # RepoBrain
 
-**The safety layer that sees what your AI agents do, and asks before it merges.**
-One policy file. One audit trail. Any AI. *(CodeQuest 2026 · Team Craduo: Tanmay Jain, Saanchi Jain)*
+[![Test Suite](https://github.com/tanmayyyyayyy/Repo_Brain/actions/workflows/test.yml/badge.svg)](https://github.com/tanmayyyyayyy/Repo_Brain/actions/workflows/test.yml)
 
-![RepoBrain hero: a particle brain in lavender and lime, with giant pixel type behind it](docs/screenshots/01-hero.png)
+> **Quick Start:**
+> - **Pitch**: Vendor-neutral safety, AST complexity cleanup, and HMAC-signed audit layer for repos touched by AI coding agents—enforcing policy from the trusted base branch.
+> - **5-Slide Executive Deck**: [`docs/SLIDE_DECK.md`](docs/SLIDE_DECK.md) · **Interactive Slide Deck**: [`docs/slides.html`](docs/slides.html) (or visit `/slides` in console)
+> - **Technical Docs**: [`docs/TECHNICAL_DOCUMENTATION.md`](docs/TECHNICAL_DOCUMENTATION.md) — Comprehensive architecture, API reference, security model & RBAC specifications.
+> - **Live Demo**: **[repobrain-demo.onrender.com](https://repobrain-demo.onrender.com)** — no install, opens the seeded Mission Control console with instant 1-click role switcher (Admin, Developer, Tester, Security).
+> - **Demo Video (2m 05s, narrated 1080p60)**: [`docs/demo/repobrain_demo_edited.mp4`](docs/demo/repobrain_demo_edited.mp4) · **Live Public PRs**: [`repobrain-demo-eval#1`](https://github.com/tanmayyyyayyy/repobrain-demo-eval/pull/1), [`#2`](https://github.com/tanmayyyyayyy/repobrain-demo-eval/pull/2) & [`Repo_Brain#1`](https://github.com/tanmayyyyayyy/Repo_Brain/pull/1)
+> - **Quick Run**: `pip install -r requirements.txt && python server.py` (or Docker CLI: `docker build -t repobrain . && docker run --rm -v "$(pwd)":/repo repobrain review --base origin/main`)
+> - **Measured Impact**: 21 commits / 14,500 diff lines scanned with 0 runtime FPs ([`REAL_WORLD_EVAL.md`](docs/REAL_WORLD_EVAL.md)); 51,781 OSS Python LoC scanned with 0 FPs ([`SHIELD_EVAL.md`](docs/SHIELD_EVAL.md)).
+> - **Enterprise Security**: Corporate email domain enforcement (`@company.com`), 600,000-iteration PBKDF2-HMAC-SHA256 passwords, 4-tier RBAC, and zero-telemetry offline-first architecture.
+> - **Limits**: AST optimizer targets Python only (Shield/Audit are language-agnostic); ML guard warns only (0.625 recall); optional `--ai` refactor tier requires `GROQ_API_KEY` or `ANTHROPIC_API_KEY`.
 
-RepoBrain does **not** write code. It sits on top of a repository and does four things for *every* contributor, human or AI (Copilot, Codex, Claude, or your own bot):
+**A vendor-neutral safety, cleanup and audit layer for repos that AI agents write to.**
+It does not write code. It decides what AI (and humans) may change, cleans up what they wrote
+(with your tests as the judge), and keeps tamper-evident proof of everything.
 
-| Module | What it does | What makes it different |
-|---|---|---|
-| **Shield** | Checks every change against `repobrain.yml` | Protected paths, 8 secret formats + entropy, prompt-injection (rules **and** a learned guard), hidden-Unicode / *Trojan Source*, risky commands, dependency typosquats. Findings carry line numbers and **redacted** evidence |
-| **Optimizer** | Simplifies code and proves it is safe | Rewrites are spliced **per function** (untouched code stays byte-identical, comments are never deleted), then must pass the project's tests **and** a **differential fuzzer** that compares old vs new on generated inputs |
-| **Failure Explainer** | Turns a build log into cause + fix | Proposes a concrete patch (e.g. the right PyPI name) and warns when a "missing package" looks like an AI-hallucinated typosquat |
-| **Audit** | Tamper-evident record of every decision | SHA-256 hash chain, optional HMAC signing, approval **pinned to a commit** (a new commit, even by an AI, invalidates it), exports to SARIF / Markdown / CSV / HTML |
-| **Developer Agent** | Automates five repetitive jobs: PR triage, code review, failed-build diagnosis, testing and initial on-call response | One command or API call per job; every recommendation is structured, audited and **read-only** — rules decide, an optional LLM only summarises |
+![RepoBrain Architecture](docs/architecture.svg)
 
-Plus an **Agent Preflight API**: any agent asks `POST /api/preflight` *before* writing a file and gets allow / warn / block, logged to the same chain ([`examples/agent_guard.py`](examples/agent_guard.py), three lines).
-
-## Run it (no API key, no pytest, no internet)
-
-```bash
-pip install -r requirements.txt     # only PyYAML
-python -m repobrain serve           # opens the 3D console on a real demo repo
-```
-
-Prefer the terminal? `python -m repobrain demo --approve` runs the whole story. Press **Ctrl/⌘ K** in the console for every action, or **play autopilot demo** (footer) to run a scripted 40-second walkthrough, handy for recording your submission video.
-
-## The console
-
-A raw **WebGL2** particle scene (no libraries, works offline) is not decoration: it is the data. The brain's turbulence follows the repo's real cognitive complexity (approve the optimization and it visibly calms), a threat tint follows the verdict, and scrolling dives into the brain, dissolves it, and re-forms it as a **constellation where each changed file is a cluster coloured by its verdict**. Click a cluster to inspect the file, drag to rotate.
-
-| | |
-|---|---|
-| ![constellation](docs/screenshots/03-constellation.png) | ![review](docs/screenshots/04-console-review.png) |
-| ![optimizer proof](docs/screenshots/05-optimizer-proof.png) | ![audit tamper](docs/screenshots/07-audit-tamper.png) |
-| ![preflight](docs/screenshots/06-agent-preflight.png) | ![model card](docs/screenshots/08-model-card.png) |
-
-The demo repo is a real git history with an AI-authored PR. **Simulate an agent…** pushes new commits (lookalike packages, hidden Unicode, leaked credentials) and **Simulate tampering** edits a past audit record so you can watch the chain break at that exact record.
-
-## Developer agent: all five workflows
+## Run it in 60 seconds
 
 ```bash
-python -m repobrain agent --workflow triage     --base main
-python -m repobrain agent --workflow review     --base main
-python -m repobrain agent --workflow diagnose   --log demo/failed_build.log
-python -m repobrain agent --workflow test       --base main
-python -m repobrain agent --workflow incident   --log alert.json
-python -m repobrain agent --workflow run        --log demo/failed_build.log --alert alert.json --markdown brief.md
+pip install -r requirements.txt          # pyyaml (+ pytest, coverage, playwright in requirements-dev.txt). Python 3.10+, git
+python server.py                         # seeds a demo git repo with HMAC signing enabled and opens the console
+python -m pytest -q tests                # All suites pass cleanly (live Anthropic API test skipped when key unset)
 ```
 
-| Workflow | What it automates |
+Console walkthrough (≈3 min):
+- **A · risky AI PR** (`demo-agent[bot]`) → BLOCKED (protected workflow file, AWS published example key, prompt-injection text, deleted test)
+- **B · messy AI PR** (`refactor-bot[bot]`) → CHANGES REQUIRED → *Run optimizer* → real AST diff, your tests run on a scratch copy, coverage tracked, complexity before/after (cognitive 15→10, depth 4→3) → *Approve & apply* (a commit is created with `Approved-by:`) → review passes → *Audit* (HMAC-signed) → *Simulate tampering* → detected.
+- **C · AI refactor** *(optional tier, requires API key)* → high-debt `shop/orders.py` (cyclomatic 27) branch; provider routing and Shield checks are verified against local mock API servers in [`tests/test_ai_tier.py`](tests/test_ai_tier.py).
+
+## Deploy the live demo
+
+**Live instance:** [https://repobrain-demo.onrender.com](https://repobrain-demo.onrender.com)
+
+The console stays localhost-only by default. To host the seeded demo publicly:
+
+```bash
+# Render (recommended): push this repo, then New > Blueprint > select render.yaml
+# Railway: New Project > Deploy from GitHub (uses Procfile + the PORT env var)
+
+# Any Docker host:
+docker build -t repobrain .
+docker run --rm -p 8765:8765 repobrain
+# open http://localhost:8765  (public URL is provided by your platform)
+```
+
+Deployment is controlled by environment variables:
+
+| Variable | Purpose |
 |---|---|
-| **Triage** | Prioritises (P0–P3), explains the risk factors, routes to security / code owner / split-the-change |
-| **Review** | Line-level comments from Shield, the complexity gate, missing tests and large diffs, plus the verified Optimizer proposal |
-| **Diagnose** | Cause + fix + proposed patch from a build log, correlated with the changed files it implicates |
-| **Test** | Runs the repo's own tests on a scratch copy (pytest or the built-in runner) and maps failures back to changed files |
-| **Incident** | Severity, timeline of recent commits, suspect change, containment steps and escalation decision from an alert |
+| `REPOBRAIN_HOST` | Bind address (`0.0.0.0` to expose; default `127.0.0.1`). |
+| `PORT` / `REPOBRAIN_PORT` | Port to listen on (platform-assigned on Render/Railway). |
+| `REPOBRAIN_OPEN_DEMO=1` | Skip the per-run token so anyone with the URL can use the sandboxed demo. |
+| `REPOBRAIN_ALLOWED_HOSTS` | Comma-separated Host allowlist; `*` accepts any (needed behind a proxy). |
+| `REPOBRAIN_AUDIT_KEY` | HMAC-SHA256 key for the audit chain (Render generates one). |
 
-The agent writes nothing to the repository: the `run` workflow only stores a brief at `~/.repobrain/<repo-hash>/agent/latest.md` (and `latest.json`). The console has a **Developer agent** tab; the API is `POST /api/agent` (`{"workflow": "run", "text": "…", "alert": {…}}`) and `GET /api/agent?fmt=md`. Every workflow appends an `agent:<workflow>` record to the same hash chain.
+> **Security note:** `REPOBRAIN_OPEN_DEMO=1` is only appropriate for the seeded demo repo. For real repositories keep the default token + localhost binding.
 
-## Measured results (nothing here is aspirational)
+## Live Demo Walkthrough
 
-| Claim | Evidence |
+> 📹 **Watch the Narrated Master Demo Video (1080p 60fps)**: [`docs/demo/repobrain_demo_edited.mp4`](docs/demo/repobrain_demo_edited.mp4) — problem intro, clean full-UI framing, fixed diff syntax highlighting, HMAC-signed audit chain, and live GitHub Actions PR proof.
+
+![RepoBrain Workflow Walkthrough](docs/demo.gif)
+
+## UI overhaul screenshots
+
+Full 4-view × 2-viewport × 2-theme matrix lives in [`docs/ui/`](docs/ui/); the pre-overhaul baseline from `37b7551^` is in [`docs/ui/before/`](docs/ui/before/).
+
+| Blocked review | File diff with annotations |
 |---|---|
-| Optimizer on the demo `orders.py` | nesting 4 → 3, cognitive complexity Σ 23 → 13, 34 → 19 lines; 4 project tests pass; **750 fuzz inputs, 0 divergences** |
-| The fuzzer is not a rubber stamp | A "simplification" that changes `>=` to `>` is caught (tests in `tests/test_engine.py`); an AI-suggested off-by-one is rejected end-to-end (`tests/test_llm.py`, mock provider) |
-| Learned injection guard | 5-fold CV on 72 attacks + 170 hard negatives: rules-only precision 1.00 / recall 0.25; **model precision 0.94 / recall 0.62**; hybrid recall 0.64. **0.03 % false positives** on 4,000 held-out real prose lines (Python stdlib). `python -m repobrain ml-eval` reproduces it |
-| Test suite | 50 tests (engine, server security, ML claims, LLM verification, all five agent workflows) pass on the built-in runner, Python 3.13. The CI workflow is also configured to run them under pytest on 3.10 – 3.12; I could not run pytest in my build sandbox, so watch the first CI run |
-| Agent safety | `tests/test_agent.py` checks that triage/review/diagnose/test/incident and `run` leave the working tree byte-identical; the API test checks the same five-workflow brief |
-| Dogfooding | `python -m repobrain shield` over this repo's own tree: clean |
+| ![Blocked review in dark mode](docs/ui/01_blocked_review_1440_dark.png) | ![File diff with inline Shield annotations](docs/ui/02_file_diff_annotations_1440_dark.png) |
+| **Optimizer result** | **Audit chain with a tampered block** |
+| ![Optimizer verified result](docs/ui/03_optimizer_verified_1440_dark.png) | ![Audit chain showing the tampered block and broken downstream links](docs/ui/04_audit_chain_tampered_1440_dark.png) |
 
-## Honest limits
+**Before / after — blocked review (1440×900, dark)**
 
-* **The ML is small by design.** The corpus is team-written (plus template-generated variants used for *training only*), so CV numbers show the approach works on this distribution, not that it generalises to production. **Design rule: rules can block, the model can only warn.** While building this we found it flagged ~40 lines of our own docs (it had learned that words like "AI" and "security" mean "attack"); the fixes (in-domain negatives, a directive-wording gate, evaluating exactly what ships) are in the history of `mlguard.py`.
-* **Python only** for the Optimizer today. The fuzzer skips functions that are not pure-looking (I/O, imports, unknown names) and says so; those rely on tests alone.
-* **Only what passes through RepoBrain is guarded** (CI, the pre-commit hook `python -m repobrain install-hook`, the preflight API). An agent that bypasses all three is out of scope.
-* **We found our own hotspots.** RepoBrain's gate flags 33 of its 160 functions at the default policy (worst: `shield.scan_text`, `server.state`). This repo's policy therefore runs the complexity gate advisory (`optimize: off`) while Shield is enforced. Refactoring them is the first roadmap item.
-* **The LLM path is verified with a mock server only.** No real provider was called during development; the safety property (AI output is verified like any other change) *is* tested. Without a key everything else is fully local.
-* Scenarios *simulate* agent behaviour on a synthetic repo; they are not recordings of real Copilot/Codex runs.
-* The Developer Agent **only proposes**. It never writes code, reverts a commit, merges or pages anyone; on-call is advisory triage, not a pager/Slack integration. Its incident severity is a keyword heuristic, not a trained model.
+| Before (`37b7551^`, original console) | After (Mission Control) |
+|---|---|
+| ![Original blocked review](docs/ui/before/01_blocked_review_before.png) | ![Redesigned blocked review](docs/ui/01_blocked_review_1440_dark.png) |
 
-## GitHub integration
+## What is real
 
-* `.github/workflows/repobrain.yml`: on every PR runs `repobrain ci` → **SARIF to code scanning**, a **sticky PR comment**, a job summary, and fails the check on blocking findings.
-* `action.yml`: reusable composite action (`uses: ./`) for other repositories.
-* `.github/workflows/tests.yml`: pytest matrix + the dependency-free runner + dogfood scan.
-* `python -m repobrain install-hook`: same scan on staged changes before every commit.
+| Module | What it actually does |
+|---|---|
+| **Shield** | Reads the real `git diff base...HEAD`. Finds the AI author per file (commit author/committer, `Co-authored-by:`). Blocks protected paths for AI (warns for humans), hardcoded secrets (AWS/GitHub/Slack/Stripe/Anthropic/OpenAI/private keys/GCP/Azure/Twilio/SendGrid/JWT/generic high-entropy credentials via Shannon entropy, split string concatenation, and base64-encoded tokens), prompt-injection text in *added* lines (3-4 line multi-line window across comments + warn-only Naive Bayes ML guard at p≥0.85), hidden/bidi Trojan Source Unicode, risky shell/PowerShell commands (`curl \| sh`, `iex (iwr ...)`), and dependency typosquatting (Damerau-Levenshtein against a curated list of 289 popular packages: 198 PyPI, 91 npm, homoglyphs, VCS URLs). Evidence is masked. |
+| **Policy** | `repobrain.yml`, validated, read from the **trusted base branch** — a PR (or an agent) cannot loosen its own rules. Supports `min_function_coverage` to enforce test execution of rewritten functions, `fuzz: true` for differential fuzzing, and `ml_guard: true`. |
+| **Complexity gate** | Cyclomatic + cognitive + nesting depth, only on functions the PR touched (legacy debt doesn't block). `repobrain scan` lists the legacy debt separately. |
+| **Optimizer** | AST rewrites that are semantics-preserving (else-after-return, guard clauses, merge nested ifs, bool returns, loop→comprehension, `== None`, unused imports). Only changed functions are re-emitted; **everything else stays byte-identical** with original CRLF/LF line endings preserved, comments are kept, functions whose inline comments would be lost are skipped. Result is run against **your test suite on a scratch copy with CPU/memory rlimits** and **differentially fuzzed** (constants + type-confused inputs compared against the original function); any divergence immediately discards the proposal. Applying needs a named human, refuses stale proposals, commits with `Approved-by:`. |
+| **Optimizer – AI tier** *(optional)* | For functions still over limits: prompts an LLM (Groq `openai/gpt-oss-120b` or Anthropic `claude-sonnet-5-5`, selectable via `REPOBRAIN_LLM_PROVIDER`) to refactor *one function*, scans the reply with Shield before accepting, then test-gates and differentially fuzzes it. Off unless `allow_llm: true` **and** `--ai` **and** `GROQ_API_KEY` or `ANTHROPIC_API_KEY` is set. Verified against local mock API servers in automated tests. |
+| **Failure Explainer** | 18 rule-based patterns (Python/Node/CI/infra) → cause, fix, file:line, failed tests. Optional LLM summary with secrets redacted. |
+| **Audit** | Append-only JSONL, SHA-256 hash chain with HMAC-SHA256 signing (`REPOBRAIN_AUDIT_KEY`, auto-provisioned ephemerally in `--demo`), `verify`, `--expect <anchored head>`, `--anchor-file <path>`, `--write-anchor <path>`, SARIF, CSV, JSON export, markdown compliance report. |
+| **Agent Preflight API** | Vendor-neutral HTTP endpoint (`/api/preflight`), CLI (`repobrain preflight`), MCP server (`integrations/mcp_server.py`), and pre-execution tool hooks (`integrations/claude-code/`) allowing external agents to check permissions before writing files. |
+| **Enterprise RBAC & Auth** | Corporate email validation (`@company.com`), FIPS-grade PBKDF2-HMAC-SHA256 password hashing (600,000 iterations), 4-tier role separation (Admin, Security Lead, Tester, Developer), 15-point permission matrix, 1-click evaluator persona switcher, and HMAC-signed audit logging of all auth events. |
+| **Console** | Localhost-only Mission Control UI (`repobrain/web/index.html`); per-run token, Host check, JSON-only POSTs (CSRF guard); HTML-escaped; WCAG 2.1 AA contrast verified; interactive diff inspector with single-pass syntax highlighting, complexity bars, presenter mode, and `Cmd+K` palette. |
 
-## Architecture
+## CLI
 
-```mermaid
-flowchart LR
-  A[Developer or any AI agent] -->|push / PR / preflight| P[(repobrain.yml policy)]
-  P --> S[Shield<br/>rules + learned guard + deps + unicode]
-  P --> O[Optimizer<br/>AST rewrite → tests → differential fuzz]
-  P --> E[Failure Explainer]
-  T[Developer agent<br/>triage · review · diagnose · test · incident] -->|advice only| S
-  T --> E
-  T --> L
-  S & O & E --> L[(Hash-chained audit log)]
-  L --> H{Human approval<br/>pinned to commit}
-  H --> M[Merge]
-  L -.-> X[SARIF · PR comment · CSV · HTML]
+```bash
+python -m repobrain init                                                     # write starter repobrain.yml
+python -m repobrain review  --base main [--actor LOGIN] [--comment pr.md]   # CI entry point, exit 1 if not ALLOWED
+python -m repobrain scan                                                     # legacy complexity debt
+python -m repobrain shield   --path .github/workflows/ci.yml --actor bot     # check files or proposed action
+python -m repobrain gate     --base main                                     # check complexity gate violations
+python -m repobrain optimize --base main [--diff] [--apply --actor NAME] [--ai] [--all]
+python -m repobrain explain  --log build.log                                 # rule-based + LLM log explanation
+python -m repobrain audit    [--expect HASH] [--anchor-file FILE] [--export] # exit 1 if chain is broken
+python -m repobrain waive    --actor NAME --reason "why"                     # complexity gate override (logged)
+python -m repobrain report   --out report.md                                 # compliance report (markdown)
+python -m repobrain preflight --actor my-agent --path ok.py                  # agent hook before writing
+python -m repobrain ml-eval                                                  # cross-validate learned prompt injection guard
+python -m repobrain install-hook                                             # install local git pre-commit hook
+python -m repobrain hook-check                                               # pre-commit check on staged changes
+python -m repobrain ci       --base origin/main --sarif repobrain.sarif      # full CI pipeline + SARIF upload
+python -m repobrain serve    [--demo] [--repo PATH --base main]              # launch review console (localhost)
+python -m repobrain demo                                                     # run full console demo in terminal
 ```
 
-Standard library + PyYAML only. Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+## GitHub tools used
 
-## Security model
+- **GitHub Actions PR Gate** ([`.github/workflows/repobrain.yml`](.github/workflows/repobrain.yml) & [`action.yml`](action.yml)): Runs `repobrain ci` on pull requests against trusted base-branch policy.
+- **Sticky PR Comment**: Automatically posts/updates the governance verdict, blocking findings table, and complexity deltas in PR conversations (verified on [`repobrain-demo-eval#1`](https://github.com/tanmayyyyayyy/repobrain-demo-eval/pull/1) & [`Repo_Brain#1`](https://github.com/tanmayyyyayyy/Repo_Brain/pull/1)).
+- **SARIF Code Scanning**: Exports `repobrain.sarif` for GitHub Code Scanning Alerts integration.
+- **Audit Head Anchoring Artifacts**: Stores the chain head hash outside the working tree via `--anchor-file` / `--write-anchor` to detect log truncation or full history rewrites ([`docs/GITHUB_ACTIONS.md`](docs/GITHUB_ACTIONS.md)).
+- **CI Test Matrix** ([`.github/workflows/test.yml`](.github/workflows/test.yml)): Runs pytest across Ubuntu and macOS on Python 3.10–3.13.
+- **Dependabot & PR Governance** ([`.github/dependabot.yml`](.github/dependabot.yml), [`.github/pull_request_template.md`](.github/pull_request_template.md)): Weekly ecosystem dependency checks and human authorship attestation checklist.
+- **Pre-Commit Hook** ([`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml)): Local pre-commit gating on staged changes via `repobrain hook-check`.
 
-The console is itself an attack surface, so: it binds to `127.0.0.1`, rejects non-local `Host` headers (DNS rebinding), requires a custom `X-RepoBrain` header on every POST (cross-site pages cannot send it), never takes the repo path from the client, serves only whitelisted static files, limits bodies, and redacts secrets before they reach the UI or the log. Each of these has a test in `tests/test_server.py`.
+## Put it on a real repo
 
-## How it differs from existing tools
+1. Copy `repobrain.yml` to your **default branch** (`python -m repobrain init`).
+2. Add `.github/workflows/repobrain.yml` and make `repobrain` a **required** check in a branch ruleset with admin bypass disabled (see [`docs/GITHUB_ACTIONS.md`](docs/GITHUB_ACTIONS.md)).
+3. Open a PR → the workflow comments the verdict, fails the check when blocked, verifies the audit chain against the anchored head artifact, and uploads the updated audit log and anchor.
 
-Copilot/Codex write code; **CodeRabbit** reviews PRs; **SonarQube** gates on static rules; **Socket/Snyk** guard dependencies. RepoBrain is a vendor-neutral layer *above* them: one policy across every agent, one audit trail, and optimizations that carry machine-checked proof. It does not claim those tools lack controls, only that theirs are separate and tool-specific.
+## Known Limits & Design Trade-offs
 
-## AI-assistance disclosure *(required by the CodeQuest rules; edit to match what your team actually did)*
+- **Python only** for complexity + optimizer. Shield, audit and explainer are language-agnostic.
+- Rules reduce **nesting and cognitive complexity** (the thing that hurts readability) but cannot lower cyclomatic complexity — that needs real refactors (human or LLM tier). In Scenario B: cognitive 15→10, depth 4→3, 69→47 lines.
+- Rewritten functions are re-formatted by `ast.unparse` (float literals like `0.10` print as `0.1`; run `format_command` or your formatter after).
+- **The test suite is the safety net.** Weak tests ⇒ weak guarantee. RepoBrain integrates with `coverage.py` to flag proposals where rewritten functions were never executed (`min_function_coverage`). Tests run on a scratch copy with CPU/memory rlimits rather than full OS/network isolation.
+- The **AI refactor tier (`--ai`)** routes to Groq or Anthropic APIs and is validated against local mock servers in CI (`tests/test_ai_tier.py`, `tests/test_llm_providers.py`); live API execution requires `GROQ_API_KEY` or `ANTHROPIC_API_KEY` and is skipped when keys are absent.
+- RepoBrain only governs what passes through it. A direct push to an unprotected branch bypasses it — enforce via GitHub branch rulesets.
+- A hash chain proves *edits* happened; detecting a fully rewritten log needs HMAC signing (`REPOBRAIN_AUDIT_KEY`) paired with an out-of-band anchored head (`--anchor-file` stored in CI artifacts).
+- **Prompt injection and ML Guard limits**: Combines multi-line regex rules with a lightweight Naive Bayes classifier. Evaluated on a 242-sample team-written corpus via 5-fold cross-validation: precision 0.938, recall 0.625, F1 0.75 (hybrid: precision 0.940, recall 0.653, F1 0.770) with a measured 0.03% false-positive rate on 4,000 Python stdlib documentation comments. Because the corpus is small and team-written, these numbers are not a production accuracy claim. Architectural rule: deterministic rules can block; the ML model can only warn.
+- Not a hosted GitHub App yet (multi-repo web dashboard, SAML SSO) — that is on the roadmap.
 
-Parts of this codebase, including the engine, the WebGL scene and the UI, were developed with the help of an AI assistant (Claude) under the team's direction, then reviewed, run and tested by the team. The earlier prototype ideas (policy file, four-module structure) are the team's own. No third-party code or assets are bundled; the only runtime dependency is PyYAML; `repobrain/data/negative_prose.txt` is a sample of comment lines from the Python standard library (PSF licence).
+## AI assistance & third-party material
 
-## Repo map
+- **Originality & Authorship**: RepoBrain was designed and built originally for this project; there was no pre-existing external codebase prior to development.
+- **Use of AI Coding Assistants**: AI assistants were used during development as pair-programming tools for boilerplate scaffolding, test fixture expansion, CSS accessibility token tuning, and documentation formatting. All architecture decisions, threat modeling, AST transformation rules, evaluation runs, and Playwright/pytest verifications were reviewed, executed, and validated by the author.
+- **Third-Party Components & Data**: Listed cleanly in [`THIRD_PARTY.md`](THIRD_PARTY.md) (Python stdlib, `PyYAML` [MIT], dev test tools `pytest`/`coverage`/`playwright`, PSF-licensed stdlib prose samples in `repobrain/data/negative_prose.txt`, and AWS published documentation placeholder keys `AKIAIOSFODNN7EXAMPLE` used strictly in test/demo fixtures).
 
+## Layout
+
+```text
+repobrain/          policy · metrics · gitutil · shield · rewrite · optimizer · fuzz · deps · mlguard · llm · review · explainer · audit · export · report · demo · server · cli
+repobrain/web/      index.html single-file WCAG 2.1 AA Mission Control UI
+demo_assets/        files for the seeded demo repo
+integrations/       MCP server and Claude Code pre-execution hook templates
+tests/              137 passing tests incl. security audit fixes, non-demo isolation, differential fuzzing, ML guard evaluation, mock LLM tests, tamper detection, server security, Playwright UI & a11y
+scripts/            contrast check, screenshot matrix, headless demo check, real-commit evaluator, video pipeline
 ```
-repobrain/            engine: shield · deps · mlguard · optimizer · fuzz · explainer · agent · audit · risk · export · server · cli
-repobrain/web/        index.html · app.css · scene.js (WebGL2) · app.js
-repobrain/data/       injection corpus + frozen negative prose
-tests/                50 tests          demo/   messy.py + failing log
-examples/             agent_guard.py    docs/   ARCHITECTURE · PITCH · screenshots
-.github/              PR check (SARIF + comment) · tests · dependabot        action.yml
-```
 
-MIT licensed.
+## Roadmap
+
+- **Hosted GitHub App & Multi-Repo Dashboard**: Production GitHub App deployment expanding [`repobrain/webhook.py`](repobrain/webhook.py) with organization-wide policy management and SAML SSO.
+- **Multi-Language AST Optimizers**: Expand verified AST complexity reduction to TypeScript and Go.
+- **Public Cryptographic Anchoring**: Sigstore Rekor / RFC 3161 timestamping for external audit root attestation.
+- **Native IDE Sidecars**: VS Code and JetBrains extensions wired directly to `/api/preflight`.

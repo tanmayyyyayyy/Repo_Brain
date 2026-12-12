@@ -1,42 +1,91 @@
+# RepoBrain as a required status check on every pull request.
+# Make it REQUIRED in a branch ruleset ("Require status checks" + "Require workflows to pass") so that a PR
+# cannot edit or skip it. repobrain.yml is read from the base branch, never from the PR.
 name: RepoBrain
 on:
   pull_request:
+
 permissions:
   contents: read
-  pull-requests: write        # sticky PR comment
-  security-events: write      # SARIF upload to code scanning
+  pull-requests: write
+
 jobs:
   repobrain:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0                       # needed for base...head diff and per-commit authors
+      - name: Fetch base branch
+        run: git fetch origin "${{ github.base_ref }}"
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt
-      - name: Shield + gate + optimizer proposal
-        id: rb
-        continue-on-error: true
-        run: python -m repobrain ci --base origin/${{ github.base_ref }} --actor "${{ github.event.pull_request.user.login }}" --sarif repobrain.sarif --summary summary.md
-      - name: Job summary
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyyaml pytest coverage
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      # Download the anchor file written by the previous run (if any).
+      # This lets us verify the hash chain wasn't rewritten between runs.
+      - name: Restore audit anchor
+        id: restore-anchor
+        uses: actions/download-artifact@v4
+        with:
+          name: repobrain-anchor
+          path: ${{ runner.temp }}/anchor
+        continue-on-error: true               # first run has no anchor yet
+      - name: RepoBrain review (shield + complexity gate)
+        env:
+          PYTHONPATH: .
+          REPOBRAIN_HOME: ${{ runner.temp }}/repobrain
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.base_ref }}
+        run: python -m repobrain review --base "origin/$BASE_REF" --actor "$PR_AUTHOR" --comment "$RUNNER_TEMP/repobrain.md"
+      - name: Verify audit chain integrity
         if: always()
-        run: cat summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - name: Findings in the Security tab (code scanning)
-        if: always() && hashFiles('repobrain.sarif') != ''
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
-        with: { sarif_file: repobrain.sarif, category: repobrain }
-      - name: Sticky PR comment
-        if: always() && hashFiles('summary.md') != ''
-        continue-on-error: true          # fork PRs get a read-only token
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file summary.md --edit-last || gh pr comment ${{ github.event.pull_request.number }} --body-file summary.md
-      - name: Verify the audit chain
+        env:
+          PYTHONPATH: .
+          REPOBRAIN_HOME: ${{ runner.temp }}/repobrain
+        run: |
+          ANCHOR_FILE="${{ runner.temp }}/anchor/audit-anchor.txt"
+          if [ -f "$ANCHOR_FILE" ]; then
+            echo "Verifying audit chain against anchored head..."
+            python -m repobrain audit --anchor-file "$ANCHOR_FILE" --write-anchor "$RUNNER_TEMP/audit-anchor.txt" || true
+          else
+            echo "No previous anchor found (first run) — writing anchor for next run."
+            python -m repobrain audit --write-anchor "$RUNNER_TEMP/audit-anchor.txt" || true
+          fi
+      - name: Propose a tested cleanup (never auto-applied)
+        if: failure()
+        env:
+          PYTHONPATH: .
+          REPOBRAIN_HOME: ${{ runner.temp }}/repobrain
+          BASE_REF: ${{ github.base_ref }}
+        run: python -m repobrain optimize --base "origin/$BASE_REF" --diff | tee "$RUNNER_TEMP/optimize.txt" || true
+      - name: Comment on the PR
         if: always()
-        run: python -m repobrain audit || true
-      - uses: actions/upload-artifact@v4
+        continue-on-error: true                # fork PRs get a read-only token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f "$RUNNER_TEMP/repobrain.md" ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file "$RUNNER_TEMP/repobrain.md"
+          fi
+      - name: Upload audit log
         if: always()
-        with: { name: repobrain-report, path: "summary.md\nrepobrain.sarif" }
-      - name: Fail the check if RepoBrain blocked the change
-        if: steps.rb.outcome == 'failure'
-        run: exit 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: repobrain-audit
+          path: ${{ runner.temp }}/repobrain
+          if-no-files-found: ignore
+      # Store the audit head hash as a separate artifact that the PR branch cannot write.
+      # The next run downloads it above and uses --anchor-file to detect log rewrites.
+      - name: Upload audit anchor
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repobrain-anchor
+          path: ${{ runner.temp }}/audit-anchor.txt
+          if-no-files-found: ignore
+          overwrite: true

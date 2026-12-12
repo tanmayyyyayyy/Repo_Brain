@@ -53,6 +53,18 @@ def _load(path):
 
 def _call(fn, tmp_root):
     """Call fn with supported fixtures. Returns ('ok'|'skip', reason)."""
+    marks = getattr(fn, "pytestmark", [])
+    if not isinstance(marks, (list, tuple)):
+        marks = [marks]
+    for m in marks:
+        name = getattr(m, "name", "")
+        if name == "skip":
+            return "skip", getattr(m, "kwargs", {}).get("reason", "skipped")
+        if name == "skipif":
+            args = getattr(m, "args", ())
+            if args and bool(args[0]):
+                return "skip", getattr(m, "kwargs", {}).get("reason", "skipif condition met")
+
     sig, kwargs, mp = inspect.signature(fn), {}, None
     for pname in sig.parameters:
         if pname == "tmp_path":

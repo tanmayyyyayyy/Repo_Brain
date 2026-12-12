@@ -189,7 +189,10 @@ def review(root, base="main", actor="dev-agent", use_ai=False, home=None, log=Tr
 def _suspect_files(text, files, location, failed_tests):
     names = {pathlib.Path(m).name for m in re.findall(r"([\w./-]+\.(?:py|js|ts|tsx|rs|go))(?::\d+)?", text)}
     if location:
-        names.add(pathlib.Path(location.rsplit(":", 1)[0]).name)
+        if isinstance(location, dict):
+            names.add(pathlib.Path(location.get("file", "")).name)
+        else:
+            names.add(pathlib.Path(str(location).rsplit(":", 1)[0]).name)
     for t in failed_tests:
         names.add(pathlib.Path(t.split("::")[0]).stem + ".py")
     out = []
