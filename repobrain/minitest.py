@@ -75,6 +75,10 @@ def _call(fn, tmp_root):
             return "skip", f"unsupported fixture '{pname}'"
     try:
         fn(**kwargs)
+    except BaseException as e:
+        if type(e).__name__ == "Skipped":
+            return "skip", str(e)
+        raise
     finally:
         if mp: mp.undo()
     return "ok", ""
