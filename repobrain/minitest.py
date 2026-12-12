@@ -96,8 +96,12 @@ def run(root="."):
             mod = _load(f)
         except ImportError as e:
             skipped += 1; lines.append(f"SKIPPED {rel} (cannot import: {e})"); continue
-        except Exception:
-            failed += 1; lines.append(f"FAILED {rel} (import error)\n{traceback.format_exc(limit=3)}"); continue
+        except BaseException as e:
+            if type(e).__name__ == "Skipped":
+                skipped += 1; lines.append(f"SKIPPED {rel} ({e})"); continue
+            if isinstance(e, Exception):
+                failed += 1; lines.append(f"FAILED {rel} (import error)\n{traceback.format_exc(limit=3)}"); continue
+            raise
         cases = [(f"{rel}::{n}", o) for n, o in vars(mod).items() if n.startswith("test_") and inspect.isfunction(o)]
         for cn, cls in vars(mod).items():
             if inspect.isclass(cls) and issubclass(cls, unittest.TestCase) and cls.__module__ == mod.__name__:
